@@ -95,22 +95,37 @@ defmodule BowtieJSONSchex do
     {:reply, %{ok: true}, Map.put(state, :default_dialect, dialect)}
   end
 
-  defp handle_command(%{"cmd" => "run", "seq" => tseq, "case" => tcase} = cmd, state) do
-    case Map.get(cmd, "output") || "flag" do
-      "flag" ->
-        %{"schema" => raw_schema, "tests" => tests} = tcase
-        registry = Map.get(tcase, "registry", %{})
-        debug(tcase, "tcase")
+  defp handle_command(%{"cmd" => "run", "seq" => tseq, "output" => "annotations"}, state) do
+    {:reply,
+     %{
+       seq: tseq,
+       skipped: true,
+       message: "JSONSchex does not support annotation collection"
+     }, state}
+  end
 
-        root = build_schema(raw_schema, registry, state)
-        results = Enum.map(tests, &run_test(&1, root))
+  defp handle_command(%{"cmd" => "run", "seq" => tseq, "output" => output}, state)
+       when output != "flag" do
+    {:reply,
+     %{
+       seq: tseq,
+       errored: true,
+       context: %{
+         message: "Unsupported output format",
+         output: output
+       }
+     }, state}
+  end
 
-        {:reply, %{seq: tseq, results: results}, state}
+  defp handle_command(%{"cmd" => "run", "seq" => tseq, "case" => tcase}, state) do
+    %{"schema" => raw_schema, "tests" => tests} = tcase
+    registry = Map.get(tcase, "registry", %{})
+    debug(tcase, "tcase")
 
-      output ->
-        reply = %{seq: tseq, skipped: true, message: "Unsupported output format: #{output}"}
-        {:reply, reply, state}
-    end
+    root = build_schema(raw_schema, registry, state)
+    results = Enum.map(tests, &run_test(&1, root))
+
+    {:reply, %{seq: tseq, results: results}, state}
   rescue
     e ->
       {:reply, errored(e, __STACKTRACE__, %{seq: tseq}), state}
